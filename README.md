@@ -1,0 +1,32 @@
+# 校园活动发现与个人计划平台
+
+学生登录后可浏览和搜索校园活动、查看活动详情、收藏活动及维护个人资料。活动、用户资料、报名关系、收藏和浏览记录保存在 MySQL。
+
+## 后端启动
+
+后端使用 Spring Boot 4.1.3、内嵌 Tomcat 11 和 Spring JDBC。需要 JDK 17 或以上版本、Maven 3.6.3 或以上版本、MySQL 8.0.16 或以上版本。确认 `mvn -v` 显示 Maven 正在使用所需的 JDK。
+
+1. 在仓库根目录执行以下命令创建本地数据库并导入五张表、两个联调账号和八条活动。将 `root` 换成有建库权限的 MySQL 账号。
+
+   ```powershell
+   mysql --user=root -p --execute="CREATE DATABASE IF NOT EXISTS campus_activity_planner CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+   mysql --user=root -p --default-character-set=utf8mb4 campus_activity_planner --execute="source database/init.sql"
+   ```
+
+2. 在 PowerShell 7 中设置本地数据库账号和密码，然后启动后端。默认连接 `127.0.0.1:3306/campus_activity_planner`，连接地址可通过 `SPRING_DATASOURCE_URL` 修改。
+
+   ```powershell
+   $env:SPRING_DATASOURCE_USERNAME = Read-Host 'MySQL 用户名'
+   $env:SPRING_DATASOURCE_PASSWORD = Read-Host 'MySQL 密码' -MaskInput
+   mvn -f backend/pom.xml spring-boot:run
+   ```
+
+3. 后端默认监听 `http://localhost:8080`。前端开发服务器将 `/api` 转发到此地址。先调用 `GET /api/auth/csrf` 获取令牌，再携带会话 Cookie 和 `X-CSRF-TOKEN` 登录。登录成功后，用新会话重新获取令牌。 [API 调用说明](docs/api.md) · [默认测试账号](docs/database.md#默认测试用户)
+
+## 已接入的后端功能
+
+- 账号与个人资料支持注册、登录、退出、读取和保存资料。
+- 活动发现支持列表和详情、名称搜索、学院及类别筛选、活动时段筛选、时间及热门排序。每场活动返回当前报名人数、剩余名额和个人报名状态。列表也支持按可报名状态及已有活动时段筛选。
+- 最近浏览和收藏按学生保存。详情请求成功后，前端另行调用浏览记录接口。
+
+活动由 [初始化脚本](database/init.sql) 导入，活动卡片的图片地址由活动数据提供。报名、取消及个人活动计划将在后续模块接入。
