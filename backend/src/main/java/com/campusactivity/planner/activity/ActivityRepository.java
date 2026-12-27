@@ -18,7 +18,7 @@ import java.util.Optional;
 class ActivityRepository {
     private static final String SUMMARY_SELECT = """
             SELECT a.id, a.title, a.category, a.college, a.image_url,
-                   a.start_at, a.end_at, a.location, a.capacity,
+                   a.start_at, a.end_at, a.location, a.capacity, a.publication_status,
                    CASE WHEN :now < a.start_at THEN 'UPCOMING'
                         WHEN :now < a.end_at THEN 'ONGOING'
                         ELSE 'ENDED' END AS activity_status,
@@ -26,10 +26,15 @@ class ActivityRepository {
                    (favorite.user_id IS NOT NULL) AS favorited,
                    COALESCE(a.registration_deadline, a.start_at) AS registration_deadline,
                    COALESCE(totals.registration_count, 0) AS registration_count,
-                   a.capacity - COALESCE(totals.registration_count, 0) AS remaining_capacity,
+                   CASE WHEN a.capacity IS NULL THEN NULL
+                        WHEN a.capacity <= COALESCE(totals.registration_count, 0) THEN 0
+                        ELSE a.capacity - COALESCE(totals.registration_count, 0)
+                   END AS remaining_capacity,
                    CASE WHEN :now >= COALESCE(a.registration_deadline, a.start_at)
                              THEN 'REGISTRATION_CLOSED'
-                        WHEN a.capacity = totals.registration_count THEN 'REGISTRATION_FULL'
+                        WHEN a.capacity IS NOT NULL
+                             AND a.capacity <= COALESCE(totals.registration_count, 0)
+                             THEN 'REGISTRATION_FULL'
                         ELSE NULL END AS registration_closed_reason
             """;
 
@@ -64,6 +69,7 @@ class ActivityRepository {
     List<ActivitySummary> list(long userId, LocalDateTime now, ActivityFilter filter) {
         var parameters = snapshotParameters(userId, now);
         var predicates = new ArrayList<String>();
+        predicates.add("target.publication_status = 'PUBLISHED'");
         if (!filter.keyword().isEmpty()) {
             String literal = filter.keyword().replace("!", "!!").replace("%", "!%").replace("_", "!_");
             predicates.add("target.title LIKE :keyword ESCAPE '!'");
@@ -101,7 +107,8 @@ class ActivityRepository {
     }
 
     Optional<ActivityViews.Detail> detail(long userId, long activityId, LocalDateTime now) {
-        String sql = SUMMARY_SELECT + ", a.description, a.organizer\n" + SUMMARY_FROM + "WHERE a.id = :activityId";
+        String sql = SUMMARY_SELECT + ", a.description, a.organizer\n" + SUMMARY_FROM
+                + "WHERE a.id = :activityId AND a.publication_status = 'PUBLISHED'";
         return jdbc.query(sql, snapshotParameters(userId, now).addValue("activityId", activityId),
                 (row, index) -> new ActivityViews.Detail(mapSummary(row), row.getString("description"),
                         row.getString("organizer"))).stream().findFirst();
@@ -110,6 +117,7 @@ class ActivityRepository {
     List<ActivityViews.Recent> recent(long userId, LocalDateTime now) {
         String sql = SUMMARY_SELECT + ", history.last_viewed_at\n" + SUMMARY_FROM + """
                 JOIN user_activity_views AS history ON history.activity_id = a.id AND history.user_id = :userId
+                WHERE a.publication_status = 'PUBLISHED'
                 ORDER BY history.last_viewed_at DESC, a.id ASC
                 LIMIT 20
                 """;
@@ -119,7 +127,7 @@ class ActivityRepository {
 
     List<ActivitySummary> favorites(long userId, LocalDateTime now) {
         String sql = SUMMARY_SELECT + SUMMARY_FROM + """
-                WHERE favorite.user_id IS NOT NULL
+                WHERE favorite.user_id IS NOT NULL AND a.publication_status = 'PUBLISHED'
                 ORDER BY favorite.favorited_at DESC, a.id ASC
                 """;
         return jdbc.query(sql, snapshotParameters(userId, now), (row, index) -> mapSummary(row));
@@ -133,6 +141,14 @@ class ActivityRepository {
     boolean lockActivity(long activityId) {
         return !jdbc.queryForList("SELECT id FROM activities WHERE id = :activityId FOR SHARE",
                 Map.of("activityId", activityId), Long.class).isEmpty();
+    }
+
+    boolean lockPublishedActivity(long activityId) {
+        return !jdbc.queryForList("""
+                SELECT id FROM activities
+                WHERE id = :activityId AND publication_status = 'PUBLISHED'
+                FOR SHARE
+                """, Map.of("activityId", activityId), Long.class).isEmpty();
     }
 
     void recordView(long userId, long activityId, LocalDateTime viewedAt) {
@@ -161,8 +177,11 @@ class ActivityRepository {
         String sql = """
                 SELECT chosen.%1$s
                 FROM activities AS chosen
-                JOIN (SELECT MIN(id) AS id FROM activities GROUP BY %1$s) AS first_record
+                JOIN (SELECT MIN(id) AS id FROM activities
+                      WHERE publication_status = 'PUBLISHED'
+                      GROUP BY %1$s) AS first_record
                     ON first_record.id = chosen.id
+                WHERE chosen.publication_status = 'PUBLISHED'
                 ORDER BY chosen.%1$s ASC
                 """.formatted(column);
         return jdbc.queryForList(sql, Map.of(), String.class);

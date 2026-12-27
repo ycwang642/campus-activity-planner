@@ -37,7 +37,7 @@ class AccountService {
         try {
             jdbc.update(connection -> {
                 var insert = connection.prepareStatement(
-                        "INSERT INTO users (username, password_hash, display_name) VALUES (?, ?, ?)",
+                        "INSERT INTO users (username, password_hash, display_name, role) VALUES (?, ?, ?, 'STUDENT')",
                         Statement.RETURN_GENERATED_KEYS);
                 insert.setString(1, username);
                 insert.setString(2, passwordHash);
@@ -51,12 +51,12 @@ class AccountService {
         if (id == null) {
             throw new IllegalStateException("MySQL did not return the new user ID");
         }
-        return new Profile(id.longValue(), username, displayName, null);
+        return new Profile(id.longValue(), username, displayName, null, "STUDENT");
     }
 
     Profile authenticate(String username, String password) {
         var credentials = jdbc.query("""
-                SELECT id, username, display_name, bio, password_hash
+                SELECT id, username, display_name, bio, role, password_hash
                 FROM users WHERE username = ?
                 """, (row, index) -> new Credentials(readProfile(row, index), row.getString("password_hash")),
                 username).stream().findFirst();
@@ -71,7 +71,7 @@ class AccountService {
     }
 
     Profile profile(long userId) {
-        return jdbc.query("SELECT id, username, display_name, bio FROM users WHERE id = ?",
+        return jdbc.query("SELECT id, username, display_name, bio, role FROM users WHERE id = ?",
                 AccountService::readProfile, userId).stream().findFirst()
                 .orElseThrow(AccountSession::authenticationRequired);
     }
@@ -84,11 +84,11 @@ class AccountService {
 
     private static Profile readProfile(ResultSet row, int index) throws SQLException {
         return new Profile(row.getLong("id"), row.getString("username"),
-                row.getString("display_name"), row.getString("bio"));
+                row.getString("display_name"), row.getString("bio"), row.getString("role"));
     }
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
-    record Profile(long id, String username, String displayName, String bio) {
+    record Profile(long id, String username, String displayName, String bio, String role) {
     }
 
     private record Credentials(Profile profile, String passwordHash) {
