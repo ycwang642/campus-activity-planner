@@ -54,7 +54,7 @@ class AccountController {
         var body = input.body(request, "username", "password");
         ApiRequest.query(request);
         var profile = accounts.authenticate(username(body), password(body));
-        sessions.login(request, profile.id());
+        sessions.login(request, profile.id(), profile.role());
         return profile;
     }
 

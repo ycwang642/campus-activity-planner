@@ -30,7 +30,9 @@ class ApiWebConfiguration implements WebMvcConfigurer {
             public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
                 if (handler instanceof HandlerMethod method) {
                     boolean requiresLogin = !method.hasMethodAnnotation(PublicApi.class);
-                    Long userId = sessions.verify(request, requiresLogin, WRITE_METHODS.contains(request.getMethod()));
+                    String requiredRole = method.hasMethodAnnotation(AdminApi.class) ? "ADMIN" : null;
+                    Long userId = sessions.verify(request, requiresLogin,
+                            WRITE_METHODS.contains(request.getMethod()), requiredRole);
                     request.setAttribute(ApiRequest.USER_ID_ATTRIBUTE, userId);
                 }
                 return true;

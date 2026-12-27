@@ -59,7 +59,12 @@ class ActivityService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ActivityViews.FavoriteResult removeFavorite(long userId, long activityId) {
-        lockRelationTargets(userId, activityId);
+        if (!activities.lockUser(userId)) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "AUTH_REQUIRED", "请先登录");
+        }
+        if (!activities.lockActivity(activityId)) {
+            throw activityNotFound();
+        }
         activities.removeFavorite(userId, activityId);
         return new ActivityViews.FavoriteResult(activityId, false);
     }
@@ -69,7 +74,7 @@ class ActivityService {
         if (!activities.lockUser(userId)) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "AUTH_REQUIRED", "请先登录");
         }
-        if (!activities.lockActivity(activityId)) {
+        if (!activities.lockPublishedActivity(activityId)) {
             throw activityNotFound();
         }
     }
