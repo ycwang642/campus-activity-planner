@@ -98,6 +98,21 @@ class ActivityRepository {
         return jdbc.query(sql, parameters, (row, index) -> mapSummary(row));
     }
 
+    List<ActivitySummary> plan(long userId, LocalDateTime now, PlanFilter filter) {
+        var parameters = snapshotParameters(userId, now);
+        // Keep existing registrations visible even when an activity is no longer published.
+        String sql = SUMMARY_SELECT + SUMMARY_FROM + "WHERE enrollment.user_id IS NOT NULL\n";
+        if (filter.from() != null) {
+            sql += "AND a.start_at >= :from AND a.start_at < :to\n";
+            parameters.addValue("from", filter.from()).addValue("to", filter.to());
+        }
+        if (filter.status() != null) {
+            sql += "HAVING activity_status = :status\n";
+            parameters.addValue("status", filter.status().name());
+        }
+        return jdbc.query(sql + "ORDER BY a.start_at, a.id", parameters, (row, index) -> mapSummary(row));
+    }
+
     List<String> categories() {
         return activityOptions("category");
     }

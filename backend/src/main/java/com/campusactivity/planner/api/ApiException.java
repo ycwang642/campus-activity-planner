@@ -11,6 +11,12 @@ public class ApiException extends RuntimeException {
         this(status, code, message, List.of());
     }
 
+    public ApiException(HttpStatus status, String code, String message, Object details) {
+        super(message);
+        this.status = status;
+        this.body = new ErrorBody(code, message, List.of(), details);
+    }
+
     private ApiException(HttpStatus status, String code, String message, List<FieldError> fieldErrors) {
         super(message);
         this.status = status;
