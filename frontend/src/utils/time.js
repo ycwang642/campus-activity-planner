@@ -34,6 +34,12 @@ export function formatShanghaiDateTime(isoUtc) {
   return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
 }
 
+export function formatShanghaiLocalDateTime(isoUtc) {
+  const p = getShanghaiParts(isoUtc);
+  if (!p) return '';
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`;
+}
+
 export function formatShanghaiTime(isoUtc) {
   const p = getShanghaiParts(isoUtc);
   if (!p) return '—';
@@ -59,11 +65,19 @@ export function formatShanghaiRange(startUtc, endUtc) {
 }
 
 /**
- * 将 Date 或本地日期时间字符串转换为秒精度 UTC ISO 字符串 (YYYY-MM-DDTHH:mm:ssZ)
+ * 将 Date 或 Asia/Shanghai 日期时间字符串转换为秒精度 UTC ISO 字符串。
  */
 export function toUtcSecondsIso(value) {
   if (!value) return null;
-  const date = value instanceof Date ? value : new Date(value);
+  let date;
+  if (value instanceof Date) {
+    date = value;
+  } else if (typeof value === 'string') {
+    const local = value.length === 16 ? `${value}:00` : value;
+    date = new Date(`${local.replace(' ', 'T')}+08:00`);
+  } else {
+    date = new Date(value);
+  }
   if (Number.isNaN(date.getTime())) return null;
   return date.toISOString().replace(/\.\d{3}Z$/, 'Z');
 }

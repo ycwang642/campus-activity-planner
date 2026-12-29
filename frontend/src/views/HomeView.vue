@@ -9,12 +9,17 @@
             :key="item.id"
             type="button"
             class="reminder-item"
-            @click="router.push(`/activities/${item.id}`)"
+            :class="{ 'is-hidden': !isPublished(item) }"
+            :disabled="!isPublished(item)"
+            @click="openReminder(item)"
           >
             <span class="day-prefix">{{ item.dayLabel }}</span>
             <span>{{ formatShanghaiTime(item.startAt) }}</span>
             <strong>{{ item.title }}</strong>
             <span class="loc">（{{ item.location }}）</span>
+            <span v-if="!isPublished(item)" class="reminder-status">
+              {{ publicationLabel(item.publicationStatus) }}
+            </span>
           </button>
         </div>
       </div>
@@ -93,6 +98,8 @@ const reminders = reactive({
   today: [],
   tomorrow: [],
 });
+let activitiesRequestId = 0;
+let remindersRequestId = 0;
 
 const filters = ref({
   keyword: '',
@@ -110,27 +117,47 @@ const reminderList = computed(() => [
 
 const hasReminders = computed(() => reminderList.value.length > 0);
 
+function isPublished(activity) {
+  return activity.publicationStatus === 'PUBLISHED';
+}
+
+function publicationLabel(status) {
+  return status === 'DRAFT' ? '暂未发布' : '已下架';
+}
+
+function openReminder(activity) {
+  if (isPublished(activity)) {
+    router.push(`/activities/${activity.id}`);
+  }
+}
+
 async function fetchActivities() {
+  const requestId = ++activitiesRequestId;
   loading.value = true;
   loadError.value = '';
   try {
     const res = await activityApi.list(filters.value);
+    if (requestId !== activitiesRequestId) return;
     activities.value = res.items || [];
     colleges.value = res.colleges || [];
     categories.value = res.categories || [];
   } catch (err) {
+    if (requestId !== activitiesRequestId) return;
     loadError.value = err.message || '加载活动列表失败';
   } finally {
-    loading.value = false;
+    if (requestId === activitiesRequestId) loading.value = false;
   }
 }
 
 async function fetchReminders() {
+  const requestId = ++remindersRequestId;
   try {
     const res = await activityApi.getReminders();
+    if (requestId !== remindersRequestId) return;
     reminders.today = res.today || [];
     reminders.tomorrow = res.tomorrow || [];
   } catch {
+    if (requestId !== remindersRequestId) return;
     reminders.today = [];
     reminders.tomorrow = [];
   }
@@ -228,6 +255,17 @@ onMounted(() => {
   color: var(--cap-primary);
 }
 
+.reminder-item.is-hidden {
+  cursor: default;
+  color: var(--cap-text-muted);
+  background: #f5f6f8;
+}
+
+.reminder-item.is-hidden:hover {
+  border-color: var(--cap-border);
+  color: var(--cap-text-muted);
+}
+
 .day-prefix {
   color: var(--cap-primary);
   font-weight: 600;
@@ -235,6 +273,11 @@ onMounted(() => {
 
 .loc {
   color: var(--cap-text-muted);
+  font-size: 12px;
+}
+
+.reminder-status {
+  color: var(--cap-warning);
   font-size: 12px;
 }
 

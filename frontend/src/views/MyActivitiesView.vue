@@ -36,11 +36,18 @@
               </div>
             </div>
 
-            <div class="enrolled-info" @click="router.push(`/activities/${item.id}`)">
+            <div
+              class="enrolled-info"
+              :class="{ 'is-hidden': !isPublished(item) }"
+              @click="openActivity(item)"
+            >
               <div class="enrolled-title-row">
                 <h3 class="enrolled-title">{{ item.title }}</h3>
                 <el-tag size="small" :type="statusTagType(item.status)">
                   {{ statusLabel(item.status) }}
+                </el-tag>
+                <el-tag v-if="!isPublished(item)" size="small" type="warning">
+                  {{ publicationLabel(item.publicationStatus) }}
                 </el-tag>
               </div>
               <div class="enrolled-meta">
@@ -49,9 +56,10 @@
             </div>
 
             <div class="enrolled-actions">
-              <el-button size="small" @click="router.push(`/activities/${item.id}`)">
+              <el-button v-if="isPublished(item)" size="small" @click="openActivity(item)">
                 详情
               </el-button>
+              <span v-else class="hidden-detail">{{ publicationLabel(item.publicationStatus) }}</span>
               <el-button
                 size="small"
                 type="danger"
@@ -156,6 +164,10 @@ const recentList = ref([]);
 const recentLoading = ref(false);
 
 const favLoadingId = ref(null);
+let enrolledRequestId = 0;
+let calendarRequestId = 0;
+let favoritesRequestId = 0;
+let recentRequestId = 0;
 
 function formatMonthDay(isoUtc) {
   const key = getShanghaiDateKey(isoUtc);
@@ -188,54 +200,80 @@ function statusTagType(status) {
   }
 }
 
+function isPublished(activity) {
+  return activity.publicationStatus === 'PUBLISHED';
+}
+
+function publicationLabel(status) {
+  return status === 'DRAFT' ? '暂未发布' : '已下架';
+}
+
+function openActivity(activity) {
+  if (isPublished(activity)) {
+    router.push(`/activities/${activity.id}`);
+  }
+}
+
 async function fetchEnrolled() {
+  const requestId = ++enrolledRequestId;
   enrolledLoading.value = true;
   try {
     const res = await activityApi.listMyActivities({
       status: enrolledStatus.value || undefined,
     });
+    if (requestId !== enrolledRequestId) return;
     enrolledList.value = res.items || [];
   } catch (err) {
+    if (requestId !== enrolledRequestId) return;
     ElMessage.error(err.message || '加载已报名活动失败');
   } finally {
-    enrolledLoading.value = false;
+    if (requestId === enrolledRequestId) enrolledLoading.value = false;
   }
 }
 
 async function fetchCalendar() {
+  const requestId = ++calendarRequestId;
   calendarLoading.value = true;
   try {
     const { from, to } = getMonthRange(calendarYear.value, calendarMonth.value);
     const res = await activityApi.listMyActivities({ from, to });
+    if (requestId !== calendarRequestId) return;
     calendarList.value = res.items || [];
   } catch (err) {
+    if (requestId !== calendarRequestId) return;
     ElMessage.error(err.message || '加载活动日历失败');
   } finally {
-    calendarLoading.value = false;
+    if (requestId === calendarRequestId) calendarLoading.value = false;
   }
 }
 
 async function fetchFavorites() {
+  const requestId = ++favoritesRequestId;
   favoritesLoading.value = true;
   try {
     const res = await activityApi.listFavorites();
+    if (requestId !== favoritesRequestId) return;
     favoritesList.value = res.items || [];
   } catch (err) {
+    if (requestId !== favoritesRequestId) return;
     ElMessage.error(err.message || '加载收藏列表失败');
   } finally {
-    favoritesLoading.value = false;
+    if (requestId === favoritesRequestId) favoritesLoading.value = false;
   }
 }
 
 async function fetchRecent() {
+  const requestId = ++recentRequestId;
   recentLoading.value = true;
   try {
     const res = await activityApi.listRecent();
+    if (requestId !== recentRequestId) return;
     recentList.value = res.items || [];
   } catch (err) {
+    if (requestId !== recentRequestId) return;
     ElMessage.error(err.message || '加载浏览记录失败');
   } finally {
-    recentLoading.value = false;
+    if (requestId === recentRequestId) recentLoading.value = false;
   }
 }
 
@@ -345,6 +383,19 @@ onMounted(() => {
 
 .enrolled-row:last-child {
   border-bottom: none;
+}
+
+.enrolled-info.is-hidden {
+  cursor: default;
+}
+
+.enrolled-info.is-hidden .enrolled-title {
+  color: var(--cap-text-muted);
+}
+
+.hidden-detail {
+  color: var(--cap-warning);
+  font-size: 12px;
 }
 
 .date-block {

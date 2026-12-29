@@ -164,6 +164,8 @@ const regLoading = ref(false);
 const favLoading = ref(false);
 const conflictDialogVisible = ref(false);
 const pendingConflicts = ref([]);
+let detailRequestId = 0;
+let conflictRequestId = 0;
 
 const statusLabel = computed(() => {
   switch (activity.value?.status) {
@@ -191,11 +193,13 @@ const statusTagType = computed(() => {
 
 async function loadDetail() {
   const id = route.params.id;
+  const requestId = ++detailRequestId;
   loading.value = true;
   loadError.value = '';
   imgError.value = false;
   try {
     const detail = await activityApi.detail(id);
+    if (requestId !== detailRequestId || route.params.id !== id) return;
     activity.value = detail;
 
     activityApi.recordRecentView(id).catch(() => {});
@@ -206,17 +210,21 @@ async function loadDetail() {
       conflicts.value = [];
     }
   } catch (err) {
+    if (requestId !== detailRequestId || route.params.id !== id) return;
     loadError.value = err.message || '加载活动详情失败';
   } finally {
-    loading.value = false;
+    if (requestId === detailRequestId) loading.value = false;
   }
 }
 
 async function loadConflicts(id) {
+  const requestId = ++conflictRequestId;
   try {
     const res = await activityApi.getConflicts(id);
+    if (requestId !== conflictRequestId || route.params.id !== id) return;
     conflicts.value = res.conflicts || [];
   } catch {
+    if (requestId !== conflictRequestId || route.params.id !== id) return;
     conflicts.value = [];
   }
 }

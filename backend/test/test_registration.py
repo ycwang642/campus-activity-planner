@@ -112,6 +112,21 @@ class RegistrationTests(ApiTest):
         self.assertEqual(s("GET", REMINDERS), {"today": [], "tomorrow": []})
         self.assertEqual(s("GET", PLAN + "?status=UPCOMING")["items"], [])
 
+    def test_hidden_registration_status_in_plan_and_reminders(self):
+        admin, s = self.admin(), self.student
+        now = datetime.now(SHANGHAI)
+        start = (now + timedelta(days=1)).replace(hour=10, minute=0, second=0, microsecond=0)
+        key = self.create(admin, activity(start, endAt=utc(start + timedelta(hours=1))))
+        s("PUT", f"{PLAN}/{key}")
+        self.publish(admin, key, "UNPUBLISHED")
+
+        item, = [item for item in s("GET", PLAN)["items"] if item["id"] == key]
+        self.assertEqual(item["publicationStatus"], "UNPUBLISHED")
+        reminder, = [item for item in s("GET", REMINDERS)["tomorrow"] if item["id"] == key]
+        self.assertEqual(reminder["publicationStatus"], "UNPUBLISHED")
+        self.assertEqual(s("DELETE", f"{PLAN}/{key}")["registered"], False)
+        self.assertNotIn(key, ids(s("GET", PLAN)["items"]))
+
     def test_invalid_input_and_unknown_ids(self):
         s = self.student
         for query, field in (("from=2026-01-01", "to"), ("to=2026-01-01", "from"),
