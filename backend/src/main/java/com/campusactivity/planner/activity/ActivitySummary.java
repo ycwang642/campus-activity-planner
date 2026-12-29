@@ -16,6 +16,7 @@ public record ActivitySummary(
         @JsonFormat(shape = JsonFormat.Shape.STRING) Instant startAt,
         @JsonFormat(shape = JsonFormat.Shape.STRING) Instant endAt,
         String location,
+        String publicationStatus,
         Status status,
         boolean registered,
         boolean favorited,

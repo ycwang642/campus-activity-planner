@@ -23,18 +23,29 @@
       >
         <div class="day-number">{{ cell.day }}</div>
         <div class="day-events">
-          <button
-            v-for="act in cell.events"
-            :key="act.id"
-            type="button"
-            class="event-chip"
-            :class="`chip-${act.status?.toLowerCase()}`"
-            :title="`${formatShanghaiTime(act.startAt)} ${act.title}`"
-            @click="router.push(`/activities/${act.id}`)"
-          >
-            <span class="chip-time">{{ formatShanghaiTime(act.startAt) }}</span>
-            <span class="chip-title">{{ act.title }}</span>
-          </button>
+          <template v-for="act in cell.events" :key="act.id">
+            <button
+              v-if="isPublished(act)"
+              type="button"
+              class="event-chip"
+              :class="`chip-${act.status?.toLowerCase()}`"
+              :title="`${formatShanghaiTime(act.startAt)} ${act.title}`"
+              @click="router.push(`/activities/${act.id}`)"
+            >
+              <span class="chip-time">{{ formatShanghaiTime(act.startAt) }}</span>
+              <span class="chip-title">{{ act.title }}</span>
+            </button>
+            <span
+              v-else
+              class="event-chip is-hidden"
+              :class="`chip-${act.status?.toLowerCase()}`"
+              :title="`${formatShanghaiTime(act.startAt)} ${act.title}（${publicationLabel(act.publicationStatus)}）`"
+              aria-disabled="true"
+            >
+              <span class="chip-time">{{ formatShanghaiTime(act.startAt) }}</span>
+              <span class="chip-title">{{ act.title }}（{{ publicationLabel(act.publicationStatus) }}）</span>
+            </span>
+          </template>
         </div>
       </div>
     </div>
@@ -58,6 +69,14 @@ const props = defineProps({
 const emit = defineEmits(['change-month']);
 const router = useRouter();
 const todayKey = getShanghaiTodayParts().dateKey;
+
+function isPublished(activity) {
+  return activity.publicationStatus === 'PUBLISHED';
+}
+
+function publicationLabel(status) {
+  return status === 'DRAFT' ? '暂未发布' : '已下架';
+}
 
 const eventsByDate = computed(() => {
   const map = new Map();
@@ -227,6 +246,12 @@ function goToday() {
 .event-chip.chip-ended {
   background: #eef0f4;
   color: var(--cap-text-muted);
+}
+
+.event-chip.is-hidden {
+  background: #f5f6f8;
+  color: var(--cap-text-muted);
+  cursor: default;
 }
 
 .chip-time {

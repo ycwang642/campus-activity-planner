@@ -44,12 +44,19 @@ class AdminTests(ApiTest):
             for path in ("activities", RECENT, FAVORITES):
                 self.assertNotIn(key, ids(s("GET", path)["items"]))
         self.assertEqual(ids(s("GET", PLAN)["items"]), [key])
+        plan_item, = s("GET", PLAN)["items"]
+        self.assertEqual(plan_item["publicationStatus"], "UNPUBLISHED")
         self.assertEqual(len(self.roster(admin, key)), 1)
         self.assertFalse(s("DELETE", f"{PLAN}/{key}")["registered"])
         self.assertEqual(self.roster(admin, key), [])
         self.assertEqual(s("GET", PLAN)["items"], [])
         self.publish(admin, key, "PUBLISHED")
         self.assertEqual(ids(s("GET", FAVORITES)["items"]), [key])
+        s("PUT", f"{PLAN}/{key}")
+        self.publish(admin, key, "DRAFT")
+        draft_item, = s("GET", PLAN)["items"]
+        self.assertEqual(draft_item["publicationStatus"], "DRAFT")
+        s("DELETE", f"{PLAN}/{key}")
 
     def test_roster_and_capacity_edit(self):
         admin, s = self.admin(), self.student

@@ -219,7 +219,8 @@ class ActivityRepository {
         return new ActivitySummary(
                 row.getLong("id"), row.getString("title"), row.getString("category"), row.getString("college"),
                 row.getString("image_url"), readUtc(row, "start_at"), readUtc(row, "end_at"), row.getString("location"),
-                ActivitySummary.Status.valueOf(row.getString("activity_status")), row.getBoolean("registered"),
+                row.getString("publication_status"), ActivitySummary.Status.valueOf(row.getString("activity_status")),
+                row.getBoolean("registered"),
                 row.getBoolean("favorited"), readUtc(row, "registration_deadline"), row.getObject("capacity", Long.class),
                 row.getLong("registration_count"), row.getObject("remaining_capacity", Long.class),
                 closedReason == null ? null : ActivitySummary.RegistrationClosedReason.valueOf(closedReason)

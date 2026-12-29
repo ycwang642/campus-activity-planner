@@ -186,6 +186,7 @@
             <el-date-picker
               v-model="editorForm.startAt"
               type="datetime"
+              value-format="YYYY-MM-DD HH:mm:ss"
               placeholder="选择开始时间"
               style="width: 100%"
             />
@@ -194,6 +195,7 @@
             <el-date-picker
               v-model="editorForm.endAt"
               type="datetime"
+              value-format="YYYY-MM-DD HH:mm:ss"
               placeholder="选择结束时间"
               style="width: 100%"
             />
@@ -206,6 +208,7 @@
             <el-date-picker
               v-model="editorForm.registrationDeadline"
               type="datetime"
+              value-format="YYYY-MM-DD HH:mm:ss"
               clearable
               placeholder="默认同开始时间"
               style="width: 100%"
@@ -257,7 +260,12 @@ import { onMounted, reactive, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { adminApi } from '../api/endpoints.js';
 import { bumpDataVersion } from '../stores/auth.js';
-import { formatShanghaiDateTime, formatShanghaiRange, toUtcSecondsIso } from '../utils/time.js';
+import {
+  formatShanghaiDateTime,
+  formatShanghaiLocalDateTime,
+  formatShanghaiRange,
+  toUtcSecondsIso,
+} from '../utils/time.js';
 
 const activeTab = ref('activities');
 const loading = ref(false);
@@ -289,8 +297,8 @@ const editorForm = reactive({
   college: '',
   category: '',
   imageUrl: '/images/photography-talk.jpg',
-  startAt: null,
-  endAt: null,
+  startAt: '',
+  endAt: '',
   location: '',
   description: '',
   organizer: '',
@@ -298,22 +306,98 @@ const editorForm = reactive({
   capacity: '',
 });
 
+function textRule(label, maxLength) {
+  return {
+    validator: (_rule, value, callback) => {
+      const text = String(value || '').trim();
+      const length = Array.from(text).length;
+      if (length < 1 || length > maxLength) {
+        callback(new Error(`${label}须为 1～${maxLength} 个字符`));
+        return;
+      }
+      callback();
+    },
+    trigger: 'blur',
+  };
+}
+
+function validImageUrl(value) {
+  const text = String(value || '');
+  if (text.length < 1 || text.length > 255 || /[^\x21-\x7e]/.test(text) || text.includes('\\')) {
+    return false;
+  }
+  if (text.startsWith('/') && !text.startsWith('//')) return true;
+  try {
+    const url = new URL(text);
+    return (url.protocol === 'http:' || url.protocol === 'https:') && Boolean(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function imageUrlRule() {
+  return {
+    validator: (_rule, value, callback) => {
+      if (!validImageUrl(value)) {
+        callback(new Error('图片地址须为站点根相对路径或有效的 HTTP(S) 地址，长度不超过 255 个字符'));
+        return;
+      }
+      callback();
+    },
+    trigger: 'blur',
+  };
+}
+
+function capacityRule() {
+  return {
+    validator: (_rule, value, callback) => {
+      const text = String(value ?? '').trim();
+      if (text === '') {
+        callback();
+        return;
+      }
+      const number = Number(text);
+      if (!Number.isInteger(number) || number < 1 || number > 4_294_967_295) {
+        callback(new Error('名额上限须为 1～4294967295 的整数，或留空表示不限'));
+        return;
+      }
+      callback();
+    },
+    trigger: 'blur',
+  };
+}
+
 const rosterVisible = ref(false);
 const rosterLoading = ref(false);
 const rosterTitle = ref('');
 const rosterCount = ref(0);
 const rosterItems = ref([]);
+let statsRequestId = 0;
+let activitiesRequestId = 0;
+let rosterRequestId = 0;
 
 const editorRules = {
-  title: [{ required: true, message: '请输入活动名称', trigger: 'blur' }],
-  college: [{ required: true, message: '请输入所属学院', trigger: 'blur' }],
-  category: [{ required: true, message: '请输入活动类别', trigger: 'blur' }],
-  location: [{ required: true, message: '请输入活动地点', trigger: 'blur' }],
-  organizer: [{ required: true, message: '请输入主办方名称', trigger: 'blur' }],
-  imageUrl: [{ required: true, message: '请输入封面图片地址', trigger: 'blur' }],
+  title: [textRule('活动名称', 100)],
+  college: [textRule('所属学院', 100)],
+  category: [textRule('活动类别', 32)],
+  location: [textRule('活动地点', 100)],
+  organizer: [textRule('主办方名称', 100)],
+  imageUrl: [imageUrlRule()],
+  capacity: [capacityRule()],
   startAt: [{ required: true, message: '请选择开始时间', trigger: 'change' }],
   endAt: [{ required: true, message: '请选择结束时间', trigger: 'change' }],
-  description: [{ required: true, message: '请输入活动简介', trigger: 'blur' }],
+  description: [
+    {
+      validator: (_rule, value, callback) => {
+        if (new TextEncoder().encode(value || '').length > 65535) {
+          callback(new Error('活动简介的 UTF-8 编码不能超过 65535 字节'));
+          return;
+        }
+        callback();
+      },
+      trigger: 'blur',
+    },
+  ],
 };
 
 function pubLabel(status) {
@@ -341,26 +425,32 @@ function pubTagType(status) {
 }
 
 async function fetchStats() {
+  const requestId = ++statsRequestId;
   try {
     const res = await adminApi.getStatistics();
+    if (requestId !== statsRequestId) return;
     stats.activityTotal = res.activityTotal || 0;
     stats.registrationTotal = res.registrationTotal || 0;
     stats.byCollege = res.byCollege || [];
     stats.byCategory = res.byCategory || [];
   } catch (err) {
+    if (requestId !== statsRequestId) return;
     ElMessage.error(err.message || '加载统计数据失败');
   }
 }
 
 async function fetchActivities() {
+  const requestId = ++activitiesRequestId;
   loading.value = true;
   try {
     const res = await adminApi.listActivities(filters);
+    if (requestId !== activitiesRequestId) return;
     activities.value = res.items || [];
   } catch (err) {
+    if (requestId !== activitiesRequestId) return;
     ElMessage.error(err.message || '加载活动列表失败');
   } finally {
-    loading.value = false;
+    if (requestId === activitiesRequestId) loading.value = false;
   }
 }
 
@@ -381,7 +471,6 @@ function openCreateDialog() {
   editingId.value = null;
   clearEditorErrors();
   const tomorrow = new Date(Date.now() + 24 * 3600 * 1000);
-  tomorrow.setMinutes(0, 0, 0);
   const end = new Date(tomorrow.getTime() + 2 * 3600 * 1000);
 
   Object.assign(editorForm, {
@@ -389,8 +478,8 @@ function openCreateDialog() {
     college: '',
     category: '',
     imageUrl: '/images/photography-talk.jpg',
-    startAt: tomorrow,
-    endAt: end,
+    startAt: formatShanghaiLocalDateTime(tomorrow.toISOString()),
+    endAt: formatShanghaiLocalDateTime(end.toISOString()),
     location: '',
     description: '',
     organizer: '',
@@ -408,12 +497,14 @@ function openEditDialog(row) {
     college: row.college,
     category: row.category,
     imageUrl: row.imageUrl,
-    startAt: new Date(row.startAt),
-    endAt: new Date(row.endAt),
+    startAt: formatShanghaiLocalDateTime(row.startAt),
+    endAt: formatShanghaiLocalDateTime(row.endAt),
     location: row.location,
     description: row.description,
     organizer: row.organizer,
-    registrationDeadline: row.registrationDeadline ? new Date(row.registrationDeadline) : null,
+    registrationDeadline: row.registrationDeadline
+      ? formatShanghaiLocalDateTime(row.registrationDeadline)
+      : null,
     capacity: row.capacity !== null ? String(row.capacity) : '',
   });
   editorVisible.value = true;
@@ -442,8 +533,8 @@ async function handleSaveActivity() {
   let capacityVal = null;
   if (String(editorForm.capacity).trim() !== '') {
     const parsed = Number(editorForm.capacity);
-    if (!Number.isInteger(parsed) || parsed <= 0) {
-      editorError.value = '名额上限须为正整数，或留空表示不限';
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 4_294_967_295) {
+      editorError.value = '名额上限须为 1～4294967295 的整数，或留空表示不限';
       return;
     }
     capacityVal = parsed;
@@ -499,6 +590,7 @@ async function changeStatus(row, status) {
 }
 
 async function openRosterDialog(row) {
+  const requestId = ++rosterRequestId;
   rosterTitle.value = row.title;
   rosterItems.value = [];
   rosterCount.value = 0;
@@ -506,12 +598,14 @@ async function openRosterDialog(row) {
   rosterLoading.value = true;
   try {
     const res = await adminApi.listRegistrations(row.id);
+    if (requestId !== rosterRequestId) return;
     rosterCount.value = res.registrationCount || 0;
     rosterItems.value = res.items || [];
   } catch (err) {
+    if (requestId !== rosterRequestId) return;
     ElMessage.error(err.message || '加载报名名单失败');
   } finally {
-    rosterLoading.value = false;
+    if (requestId === rosterRequestId) rosterLoading.value = false;
   }
 }
 
