@@ -31,3 +31,27 @@
 - 管理端支持查看全部活动、按条件筛选活动、新建活动、编辑活动，以及将活动设为草稿、发布或下架。新建和编辑会校验活动字段、时间、截止时间和报名名额，编辑名额时会检查当前有效报名人数。
 
 活动由 [初始化脚本](database/init.sql) 导入，活动卡片的图片地址由活动数据提供。报名、取消及个人活动计划将在后续模块接入。
+
+## 前端启动
+
+前端使用 Vue 3、Vue Router、Element Plus 和 Vite，需要 Node.js 18 或以上版本（含 npm）。启动前请先完成上方的数据库初始化并启动后端（监听 `http://localhost:8080`）。
+
+1. 在仓库根目录进入 `frontend` 目录，安装依赖并启动开发服务器：
+
+   ```powershell
+   cd frontend
+   npm install
+   npm run dev
+   ```
+
+   > 若在 Windows PowerShell 中遇到执行策略限制无法运行 `npm`，可改用 `npm.cmd install` 和 `npm.cmd run dev`。
+
+2. 前端默认监听 `http://localhost:5173`，并将 `/api` 请求自动转发至 `http://localhost:8080`。在浏览器打开 `http://localhost:5173` 即可使用（测试账号见 [默认测试账号](docs/database.md#默认测试用户)）。
+
+3. 如需构建生产静态资源，可执行：
+
+   ```powershell
+   npm run build
+   ```
+
+   构建产物输出至 `frontend/dist`。
