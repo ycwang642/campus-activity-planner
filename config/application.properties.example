@@ -1,0 +1,4 @@
+# Copy this file to config/application.properties and fill in the local password.
+spring.datasource.url=jdbc:mysql://127.0.0.1:3306/campus_activity_planner?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
+spring.datasource.username=root
+spring.datasource.password=

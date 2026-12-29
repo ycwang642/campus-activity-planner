@@ -6,18 +6,22 @@
 
 后端使用 Spring Boot 4.1.3、内嵌 Tomcat 11 和 Spring JDBC。需要 JDK 17 或以上版本、Maven 3.6.3 或以上版本、MySQL 8.0.16 或以上版本。确认 `mvn -v` 显示 Maven 正在使用所需的 JDK。
 
-1. 在仓库根目录执行以下命令创建本地数据库并导入五张表、两个联调账号和八条活动。将 `root` 换成有建库权限的 MySQL 账号。
+1. 在仓库根目录执行以下命令创建本地数据库并导入五张表、三个联调账号和八条活动。将 `root` 换成有建库权限的 MySQL 账号。
 
    ```powershell
    mysql --user=root -p --execute="CREATE DATABASE IF NOT EXISTS campus_activity_planner CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
    mysql --user=root -p --default-character-set=utf8mb4 campus_activity_planner --execute="source database/init.sql"
    ```
 
-2. 在 PowerShell 7 中设置本地数据库账号和密码，然后启动后端。默认连接 `127.0.0.1:3306/campus_activity_planner`，连接地址可通过 `SPRING_DATASOURCE_URL` 修改。
+2. 复制 `config/application.properties.example` 为 `config/application.properties`，填写本地 MySQL 用户名和密码。`config/application.properties` 已被 Git 忽略，不会提交到仓库。Spring Boot 会自动读取该文件。
 
    ```powershell
-   $env:SPRING_DATASOURCE_USERNAME = Read-Host 'MySQL 用户名'
-   $env:SPRING_DATASOURCE_PASSWORD = Read-Host 'MySQL 密码' -MaskInput
+   Copy-Item config/application.properties.example config/application.properties
+   ```
+
+   然后直接启动后端。默认连接 `127.0.0.1:3306/campus_activity_planner`。
+
+   ```powershell
    mvn -f backend/pom.xml spring-boot:run
    ```
 
